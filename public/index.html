@@ -55,7 +55,7 @@ nav button{flex:1;border:0;border-radius:0;margin:0;padding:12px 4px;background:
 </main>
 <nav><button data-t="ad" class="on">فيديو</button><button data-t="mt">مونتاج</button><button data-t="tx">كتابة</button></nav>
 <script>
-const CONFIG={API_URL:''}; // ضع هنا رابط السيرفر اللي بيكتب بالذكاء الاصطناعي (POST {prompt} ← {text})
+const CONFIG={API_URL:'https://maktab-server-production.up.railway.app/api/write'}; // ضع هنا رابط السيرفر اللي بيكتب بالذكاء الاصطناعي (POST {prompt} ← {text})
 const $=i=>document.getElementById(i);
 const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const isPro=()=>ls.get('pro',false);
