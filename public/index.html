@@ -153,7 +153,7 @@ $('mont').onclick=async()=>{
  const files=[...$('clips').files],tell=t=>$('ms').textContent=t,cv=$('mcv');
  if(!files.length)return tell('اختار اللقطات الأول.');
  if(!ok())return tell('المتصفح ده مش بيسجل فيديو. جرّب Chrome.');
- if(files.length>(isPro()?20:3))return tell(isPro()?'لحد ٢٠ لقطة.':'النسخة المجانية لحد ٣ لقطات. رقّي لـ Pro عشان أكتر.');
+ if(files.length>(isPro()?30:5))return tell(isPro()?'لحد ٣٠ لقطة.':'النسخة المجانية لحد ٥ لقطات. رقّي لـ Pro عشان أكتر.');
  $('mont').disabled=true;tell('بيحضّر اللقطات…');
  const ds=await Promise.all(files.map(dur));
  if(ds.some(x=>!x||!isFinite(x))){$('mont').disabled=false;return tell('فيه لقطة مش مقروءة. جرّب صيغة MP4.')}
