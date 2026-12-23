@@ -7,6 +7,30 @@ const up=multer({dest:os.tmpdir(),limits:{fileSize:25e6,files:7}});
 const hits=new Map();
 const limit=(req,res,next)=>{const k=req.ip,now=Date.now(),a=(hits.get(k)||[]).filter(t=>now-t<36e5);if(a.length>=30)return res.status(429).json({error:'وصلت للحد المسموح. جرّب بعد ساعة.'});a.push(now);hits.set(k,a);next()};
 const run=(cmd,args)=>new Promise((ok,no)=>{const p=spawn(cmd,args);let o='',e='';p.stdout.on('data',d=>o+=d);p.stderr.on('data',d=>e+=d);p.on('close',c=>c?no(new Error(e.slice(-400))):ok(o))});
+// ===== اشتراك Pro: كود خاص لكل إيميل + باسورد المالك =====
+app.set('trust proxy',1);
+const SECRET=process.env.PRO_SECRET||'',ADMIN=process.env.ADMIN_CODE||'',REVOKED=(process.env.REVOKED||'').toLowerCase().split(',').map(x=>x.trim());
+const norm=e=>String(e||'').trim().toLowerCase();
+const mk=e=>crypto.createHmac('sha256',SECRET).update(norm(e)).digest('hex').slice(0,10).toUpperCase();
+const same=(a,b)=>{a=Buffer.from(String(a));b=Buffer.from(String(b));return a.length===b.length&&crypto.timingSafeEqual(a,b)};
+const tries=new Map();
+const locked=req=>(tries.get(req.ip)||0)>=20;
+const fail=req=>{tries.set(req.ip,(tries.get(req.ip)||0)+1);setTimeout(()=>{const n=(tries.get(req.ip)||1)-1;n>0?tries.set(req.ip,n):tries.delete(req.ip)},36e5)};
+const LOCK={ok:false,error:'محاولات غلط كتير. جرّب بعد ساعة.'};
+app.post('/api/pro',(req,res)=>{
+ if(!SECRET||!ADMIN)return res.status(500).json({ok:false,error:'السيرفر مش متظبط.'});
+ if(locked(req))return res.status(429).json(LOCK);
+ const{email,code}=req.body||{},e=norm(email),c=String(code||'').trim();
+ if(same(c,ADMIN))return res.json({ok:true,admin:true});
+ if(!e||REVOKED.includes(e)||!same(c.toUpperCase(),mk(e))){fail(req);return res.json({ok:false,error:'الكود أو الإيميل غلط.'})}
+ res.json({ok:true})});
+app.post('/api/issue',(req,res)=>{
+ if(locked(req))return res.status(429).json(LOCK);
+ const{admin,email}=req.body||{};
+ if(!ADMIN||!same(admin||'',ADMIN)){fail(req);return res.status(403).json({error:'مش مسموح.'})}
+ if(!norm(email))return res.status(400).json({error:'اكتب الإيميل.'});
+ res.json({code:mk(email)})});
+// ===== نهاية جزء Pro =====
 app.get('/health',(_,r)=>r.json({ok:true,ai:!!KEY}));
 app.post('/api/write',limit,async(req,res)=>{
  const prompt=String(req.body.prompt||'').slice(0,2000);
