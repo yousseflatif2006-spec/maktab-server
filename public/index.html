@@ -37,6 +37,7 @@ nav button{flex:1;border:0;border-radius:0;margin:0;padding:12px 4px;background:
 وجبة العيلة يوم الجمعة
 اطلب دلوقتي"></textarea>
 <h3>الحجم</h3><div class="ratios" id="r-ad"></div>
+<label>الجودة<select id="q-ad"></select></label>
 <div class="three"><label>المدة بالثواني<input type="number" id="dur" min="5" max="120" value="20" inputmode="numeric"></label>
 <label>مكان النص<select id="apos"><option value="b">تحت</option><option value="m">في النص</option><option value="t">فوق</option></select></label></div>
 <label>صوت المعلّق (اختياري، المدة هتبقى على قده)<input type="file" id="voice" accept="audio/*"></label>
@@ -47,6 +48,7 @@ nav button{flex:1;border:0;border-radius:0;margin:0;padding:12px 4px;background:
 <section id="s-mt"><h2>مونتاج</h2><div class="box">
 <label>اختار اللقطات بالترتيب<input type="file" id="clips" accept="video/*" multiple></label>
 <h3>الحجم</h3><div class="ratios" id="r-mt"></div>
+<label>الجودة<select id="q-mt"></select></label>
 <div class="three"><label>مدة الفيديو كله (ثانية)<input type="number" id="mtot" min="0" value="30" inputmode="numeric"></label>
 <label>مكان النص<select id="mpos"><option value="b">تحت</option><option value="m">في النص</option><option value="t">فوق</option></select></label></div>
 <small>المكتب بيوزّع المدة على اللقطات لوحده. اكتب ٠ لو عايز اللقطات كاملة.</small>
@@ -74,24 +76,38 @@ nav button{flex:1;border:0;border-radius:0;margin:0;padding:12px 4px;background:
 const CONFIG={API_URL:'https://maktab-server-production.up.railway.app/api/write'}; // رابط السيرفر اللي بيكتب بالذكاء الاصطناعي (POST {prompt} ← {text})
 const $=i=>document.getElementById(i);
 const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const isPro=()=>ls.get('pro',false);
+let PRO=false,ADM=false;const isPro=()=>PRO;
 function paintPlan(){$('plan').textContent=isPro()?'Pro ✓':'ترقية لـ Pro'}
-$('plan').onclick=async()=>{ // TODO: اربط هنا الدفع الحقيقي وبعد نجاحه: ls.set('pro',true)
- if(isPro())return alert('اشتراكك Pro شغال: من غير علامة مائية وبجودة كاملة.');
- alert('الدفع لسه مش متوصّل. وصّله في دالة الترقية قبل النشر.')};
-paintPlan();
+async function proCall(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json()}
+async function verify(a){try{const d=await proCall('/api/pro',a);PRO=!!d.ok;ADM=!!d.admin;paintPlan();return d}catch(e){return{error:'السيرفر مش متاح دلوقتي.'}}}
+$('plan').onclick=async()=>{
+ if(isPro()){
+  if(ADM){const m=(prompt('أنت المالك. اكتب إيميل العميل لإنشاء كود Pro له (أو سيبها فاضية):')||'').trim();
+   if(m){try{const x=await proCall('/api/issue',{admin:ls.get('acct',{}).code,email:m});prompt('كود العميل (انسخه وابعته له):',x.code||x.error)}catch(e){alert('السيرفر مش متاح.')}return}}
+  if(confirm('اشتراكك Pro شغال. تسجّل خروج من الحساب ده على الجهاز ده؟')){ls.set('acct',null);PRO=false;ADM=false;paintPlan()}return}
+ const email=(prompt('إيميل الاشتراك:')||'').trim();if(!email)return;
+ const code=(prompt('كود Pro اللي اتبعتلك:')||'').trim();if(!code)return;
+ const d=await verify({email,code});
+ if(!d.ok)return alert(d.error||'الكود أو الإيميل غلط.');
+ ls.set('acct',{email,code});alert('تم تفعيل Pro.')};
+paintPlan();{const acct=ls.get('acct',null);if(acct)verify(acct)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('s-'+b.dataset.t).classList.add('on')});
 for(const i of ['brand','field','color','info'])$(i).value=ls.get(i,$(i).value),$(i).oninput=()=>ls.set(i,$(i).value);
 /* الأحجام */
 const R={ad:'9:16',mt:'9:16'};let CR='9:16';
-const SZ={'9:16':[720,1280],'1:1':[1080,1080],'4:5':[864,1080],'16:9':[1280,720]},PRO={'9:16':[1080,1920],'4:5':[1080,1350],'16:9':[1920,1080]};
-const size=r=>isPro()&&PRO[r]?PRO[r]:SZ[r];
+const QL=[['720-30','عادي ٧٢٠p · ٣٠ فريم (مجاني)'],['1080-30','عالي ١٠٨٠p · ٣٠ فريم (Pro)'],['1080-60','عالي ١٠٨٠p · ٦٠ فريم (Pro)'],['2160-30','4K · ٣٠ فريم (Pro، محتاج جهاز قوي)'],['2160-60','4K · ٦٠ فريم (Pro، محتاج جهاز قوي جدًا)']];
+function qualityUI(k){$('q-'+k).innerHTML=QL.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}
+const qual=k=>{const[t,f]=$('q-'+k).value.split('-').map(Number);return{t,f}};
+const ev=n=>Math.round(n/2)*2;
+function size(r,t){const[a,b]=r.split(':').map(Number);return a>=b?[ev(t*a/b),t]:[t,ev(t*b/a)]}
+const ropt=(mime,W,H,f)=>({...(ropt(mime,W,H,QF)),videoBitsPerSecond:Math.min(6e7,Math.round(W*H*f*.1))});
+let QF=30;
 const RAT=[['9:16','ستوري'],['1:1','بوست'],['16:9','عرضي'],['4:5','فيد']];
 function ratioUI(k){const box=$('r-'+k);
  box.innerHTML=RAT.map(([v,n])=>{const[a,b]=v.split(':').map(Number),m=Math.max(a,b),w=a/m*28,h=b/m*28;
   return `<button type="button" class="r${R[k]===v?' on':''}" data-v="${v}" aria-label="${n} ${v}"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="${(34-w)/2}" y="${(34-h)/2}" width="${w}" height="${h}" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>${n}</span><small>${v}</small></button>`}).join('');
  box.onclick=e=>{const b=e.target.closest('.r');if(!b)return;R[k]=b.dataset.v;box.querySelectorAll('.r').forEach(x=>x.classList.toggle('on',x===b))}}
-ratioUI('ad');ratioUI('mt');
+ratioUI('ad');ratioUI('mt');qualityUI('ad');qualityUI('mt');
 /* الموسيقى */
 const mus=p=>`<label>ملف موسيقى من جهازك (اختياري)<input type="file" id="${p}mf" accept="audio/*"></label>
 <label>مستوى الموسيقى<input type="range" id="${p}mv" min="0" max="100" value="35"></label>
@@ -121,7 +137,7 @@ $('render').onclick=async()=>{
  const say=t=>$('vs').textContent=t,files=[...$('pics').files].slice(0,isPro()?30:5),lines=$('lines').value.split('\n').map(s=>s.trim()).filter(Boolean);
  if(!lines.length)return say('اكتب الكلام الأول، أو افتح تبويب «كتابة».');
  if(!ok())return say('المتصفح ده مش بيسجل فيديو. جرّب Chrome.');
- CR=R.ad;const [W,H]=size(CR),cv=$('cv'),pos=$('apos').value;cv.width=W;cv.height=H;$('render').disabled=true;
+ CR=R.ad;const q=qual('ad');if(!isPro()&&(q.t>720||q.f>30))return say('الجودة العالية (١٠٨٠p و٦٠ فريم و4K) في Pro بس.');QF=q.f;const [W,H]=size(CR,q.t),cv=$('cv'),pos=$('apos').value;cv.width=W;cv.height=H;$('render').disabled=true;
  let ac;
  try{
   const imgs=files.length?await Promise.all(files.map(f=>createImageBitmap(f))):lines.map((_,i)=>plain(i,W,H));
@@ -135,9 +151,9 @@ $('render').onclick=async()=>{
    g.drawImage(im,(W-w)/2,(H-h)/2,w,h);
    caption(g,lines[i]||lines[lines.length-1],W,H,pos,Math.min(1,p*4));tag(g,W,H);mark(g,W,H)};
   cv.hidden=false;$('out').hidden=$('dl').hidden=true;draw(0);
-  const st=cv.captureStream(30);let src,d;
+  const st=cv.captureStream(QF);let src,d;
   if(ac){await ac.resume();d=ac.createMediaStreamDestination();st.addTrack(d.stream.getAudioTracks()[0]);if(buf){src=ac.createBufferSource();src.buffer=buf;src.connect(d)}}
-  const mime=mimeOf(),r=new MediaRecorder(st,mime?{mimeType:mime}:{}),parts=[];r.ondataavailable=e=>parts.push(e.data);
+  const mime=mimeOf(),r=new MediaRecorder(st,ropt(mime,W,H,QF)),parts=[];r.ondataavailable=e=>parts.push(e.data);
   const stopped=new Promise(x=>r.onstop=x);r.start();src?.start();if(mbuf)addMusic(ac,d,mbuf,secs,'a');say('بيعمل الفيديو، سيب الصفحة مفتوحة…');
   await new Promise(done=>{const t0=performance.now(),tick=now=>{const ms=Math.max(0,now-t0);draw(Math.min(ms,n*each-1));ms<n*each?requestAnimationFrame(tick):done()};requestAnimationFrame(tick)});
   r.stop();await stopped;ac?.close();
@@ -159,7 +175,7 @@ $('mont').onclick=async()=>{
  if(ds.some(x=>!x||!isFinite(x))){$('mont').disabled=false;return tell('فيه لقطة مش مقروءة. جرّب صيغة MP4.')}
  const want=Math.max(0,+$('mtot').value||0),al=want?split(ds,want):ds,all=al.reduce((a,b)=>a+b,0);
  if(!isPro()&&all>30){$('mont').disabled=false;return tell('النسخة المجانية لحد ٣٠ ثانية. قلّل المدة أو رقّي لـ Pro.')}
- CR=R.mt;const [W,H]=size(CR),pos=$('mpos').value,muted=$('mmute').checked,fadeOn=$('mfade').checked,mf=$('mmf').files[0],quiet=$('quiet').checked&&!mf;
+ CR=R.mt;const q=qual('mt');if(!isPro()&&(q.t>720||q.f>30)){$('mont').disabled=false;return tell('الجودة العالية (١٠٨٠p و٦٠ فريم و4K) في Pro بس.')}QF=q.f;const [W,H]=size(CR,q.t),pos=$('mpos').value,muted=$('mmute').checked,fadeOn=$('mfade').checked,mf=$('mmf').files[0],quiet=$('quiet').checked&&!mf;
  const texts=[...document.querySelectorAll('.ct')].map(x=>x.value.trim());
  cv.width=W;cv.height=H;$('mout').hidden=$('mdl').hidden=true;
  const ac=new AudioContext();
@@ -167,8 +183,8 @@ $('mont').onclick=async()=>{
   await ac.resume();const dest=ac.createMediaStreamDestination(),v=document.createElement('video');v.playsInline=true;
   const a=ac.createMediaElementSource(v);if(!muted)a.connect(dest);
   const mbuf=mf?await ac.decodeAudioData(await mf.arrayBuffer()):null;let ms=null;
-  const g=cv.getContext('2d'),st=cv.captureStream(30);st.addTrack(dest.stream.getAudioTracks()[0]);
-  const mime=mimeOf(),r=new MediaRecorder(st,mime?{mimeType:mime}:{}),parts=[];r.ondataavailable=e=>parts.push(e.data);
+  const g=cv.getContext('2d'),st=cv.captureStream(QF);st.addTrack(dest.stream.getAudioTracks()[0]);
+  const mime=mimeOf(),r=new MediaRecorder(st,ropt(mime,W,H,QF)),parts=[];r.ondataavailable=e=>parts.push(e.data);
   cv.hidden=false;
   for(let i=0;i<files.length;i++){
    tell(`بيجمع اللقطة ${i+1} من ${files.length}، سيب الشاشة مفتوحة.`);
